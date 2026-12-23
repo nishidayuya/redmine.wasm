@@ -1,14 +1,13 @@
 diff --git a/config/boot.rb b/config/boot.rb
-index 98b6e5b92..7ecd7bbe8 100644
+index e7d68c4..fa13586 100644
 --- a/config/boot.rb
 +++ b/config/boot.rb
-@@ -18,5 +18,9 @@ ENV['RACK_QUERY_PARSER_PARAMS_LIMIT'] ||= '65536'
- 
- ENV['BUNDLE_GEMFILE'] ||= File.expand_path('../Gemfile', __dir__)
+@@ -19,4 +19,8 @@ ENV['RACK_QUERY_PARSER_PARAMS_LIMIT'] ||= '65536'
+ # Set up gems listed in the Gemfile.
+ ENV['BUNDLE_GEMFILE'] ||= File.expand_path('../../Gemfile', __FILE__)
  
 +# On ruby.wasm (see config/wasm/boot.rb), the gems are set up when the module is
-+# built, and Bootsnap is not available.
++# built.
 +return if RUBY_PLATFORM.include?('wasm')
 +
- require 'bundler/setup' # Set up gems listed in the Gemfile.
- require 'bootsnap/setup' # Speed up boot time by caching expensive operations.
+ require 'bundler/setup' if File.exist?(ENV['BUNDLE_GEMFILE'])
