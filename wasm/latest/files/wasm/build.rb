@@ -55,7 +55,7 @@ end
 
 def build_ruby
   # commonmarker is built with cargo, see wasm/build_ruby.rb.
-  unless system(*%w[rustup which --toolchain stable cargo], out: File::NULL, err: File::NULL) &&
+  unless system(*%w[rustup which cargo], out: File::NULL, err: File::NULL) &&
          Open3.capture2(*%w[rustup target list --installed]).first.include?('wasm32-wasip1')
     abort 'Install Rust with rustup, and its wasm32-wasip1 target: rustup target add wasm32-wasip1'
   end
