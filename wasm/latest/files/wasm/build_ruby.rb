@@ -191,6 +191,10 @@ module CommonmarkerExtension
       'CFLAGS_wasm32_wasip1' => "--sysroot=#{sysroot_path}",
       'CARGO_TARGET_DIR' => (objdir_path / 'target').to_s
     }
+    # Magnus compiles for WASI since 0.8.3, which made Ruby::waitpid only for
+    # Unix and Windows; commonmarker 2.8 locks 0.8.2. Update it within the
+    # compatible versions.
+    executor.system('cargo', 'update', '--manifest-path', cargo_toml_path.to_s, '--package', 'magnus')
     executor.system('cargo', 'build', '--release', '--locked', '--target', 'wasm32-wasip1',
                     '--manifest-path', cargo_toml_path.to_s, env: env)
     # The static library contains the standard library of Rust, as does
