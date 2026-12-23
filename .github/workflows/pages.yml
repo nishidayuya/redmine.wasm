@@ -1,0 +1,75 @@
+# Builds Redmine on WebAssembly with bin/build and publishes it on GitHub Pages,
+# when a tag starting with "v" is pushed. It builds the latest release of
+# Redmine at that time; dist/versions.json tells the versions built.
+name: Pages
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+
+      # libclang is for bindgen of rb-sys, which builds commonmarker from
+      # source on the host.
+      - name: Install the packages of the system
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libclang-dev xz-utils
+
+      - uses: jdx/mise-action@v5
+
+      - name: Run the tests
+        run: |
+          bundle install
+          bundle exec ruby test/redmine_wasm/versions_test.rb
+
+      - name: Find the latest release of Redmine
+        id: redmine
+        run: |
+          version=$(git ls-remote --tags --refs https://github.com/redmine/redmine.git |
+            sed -n 's|.*refs/tags/\([0-9]*\.[0-9]*\.[0-9]*\)$|\1|p' | sort -V | tail -n 1)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # Building Ruby and the extensions of the gems for WebAssembly takes most
+      # of the time. tmp/cache has a directory for each version of Redmine and
+      # of Ruby in ruby.wasm.
+      - uses: actions/cache@v6
+        with:
+          path: tmp/cache
+          key: wasm-${{ steps.redmine.outputs.version }}-${{ hashFiles('mise.toml', 'wasm/**') }}
+          restore-keys: |
+            wasm-${{ steps.redmine.outputs.version }}-
+            wasm-
+
+      - name: Build
+        run: bin/build --redmine-version=${{ steps.redmine.outputs.version }}
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
