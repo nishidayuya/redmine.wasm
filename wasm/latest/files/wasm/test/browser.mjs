@@ -13,6 +13,8 @@ import { chromium, firefox, webkit } from "playwright";
 const browserTypes = { chromium, firefox, webkit };
 const browserName = process.argv[2] ?? "chromium";
 const url = process.argv[3] ?? "http://127.0.0.1:8000/wasm/redmine.html";
+// Redmine runs under app/ beside redmine.html, wherever that is served.
+const appPath = new URL("app", url).pathname;
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==";
 
 const step = async (label, f) => {
@@ -32,7 +34,7 @@ const waitForRedmine = (page) =>
 // Runs requests from inside the iframe, as Redmine's own pages would.
 const inRedmine = (page, f, arg) =>
   page.evaluate(
-    async ([source, arg]) => {
+    async ([source, arg, app]) => {
       const w = document.getElementById("redmine").contentWindow;
       const tokenOf = async (path) => (await (await w.fetch(path)).text()).match(/name="csrf-token" content="([^"]+)"/)[1];
       const post = async (path, params) => {
@@ -40,9 +42,10 @@ const inRedmine = (page, f, arg) =>
         if (!response.ok) throw new Error(`POST ${path}: ${response.status}`);
         return new URL(response.url).pathname;
       };
-      return new Function("w", "tokenOf", "post", "arg", `return (${source})(w, tokenOf, post, arg)`)(w, tokenOf, post, arg);
+      // The functions see app, the path of Redmine, as a variable of this one.
+      return new Function("w", "tokenOf", "post", "arg", "app", `return (${source})(w, tokenOf, post, arg)`)(w, tokenOf, post, arg, app);
     },
-    [f.toString(), arg],
+    [f.toString(), arg, appPath],
   );
 
 const browser = await browserTypes[browserName].launch({ executablePath: process.env.BROWSER_PATH });
@@ -62,10 +65,10 @@ try {
 
   await step("sign in and create an issue", () =>
     inRedmine(page, async (w, tokenOf, post) => {
-      await post("/wasm/app/login", { authenticity_token: await tokenOf("/wasm/app/login"), username: "admin", password: "admin" });
-      await post("/wasm/app/my/password", { authenticity_token: await tokenOf("/wasm/app/my/password"), password: "admin", new_password: "redmine-wasm", new_password_confirmation: "redmine-wasm" });
-      await post("/wasm/app/projects", { authenticity_token: await tokenOf("/wasm/app/projects/new"), "project[name]": "WebAssembly demo", "project[identifier]": "webassembly-demo", "project[enabled_module_names][]": "issue_tracking", "project[tracker_ids][]": "1" });
-      return post("/wasm/app/projects/webassembly-demo/issues", { authenticity_token: await tokenOf("/wasm/app/projects/webassembly-demo/issues/new"), "issue[tracker_id]": "1", "issue[subject]": "Test", "issue[description]": "**bold** ~~del~~ <script>alert(1)</script>\n\n| a |\n|---|\n| 1 |" });
+      await post(`${app}/login`, { authenticity_token: await tokenOf(`${app}/login`), username: "admin", password: "admin" });
+      await post(`${app}/my/password`, { authenticity_token: await tokenOf(`${app}/my/password`), password: "admin", new_password: "redmine-wasm", new_password_confirmation: "redmine-wasm" });
+      await post(`${app}/projects`, { authenticity_token: await tokenOf(`${app}/projects/new`), "project[name]": "WebAssembly demo", "project[identifier]": "webassembly-demo", "project[enabled_module_names][]": "issue_tracking", "project[tracker_ids][]": "1" });
+      return post(`${app}/projects/webassembly-demo/issues`, { authenticity_token: await tokenOf(`${app}/projects/webassembly-demo/issues/new`), "issue[tracker_id]": "1", "issue[subject]": "Test", "issue[description]": "**bold** ~~del~~ <script>alert(1)</script>\n\n| a |\n|---|\n| 1 |" });
     }),
   );
 
@@ -73,11 +76,11 @@ try {
     inRedmine(
       page,
       async (w, tokenOf, post, png) => {
-        const token = await tokenOf("/wasm/app/issues/1");
+        const token = await tokenOf(`${app}/issues/1`);
         const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
-        const upload = await w.fetch("/wasm/app/uploads.js?attachment_id=1&filename=dot.png&content_type=image%2Fpng", { method: "POST", headers: { "Content-Type": "application/octet-stream", "X-CSRF-Token": token, "X-Requested-With": "XMLHttpRequest", Accept: "text/javascript" }, body: bytes });
+        const upload = await w.fetch(`${app}/uploads.js?attachment_id=1&filename=dot.png&content_type=image%2Fpng`, { method: "POST", headers: { "Content-Type": "application/octet-stream", "X-CSRF-Token": token, "X-Requested-With": "XMLHttpRequest", Accept: "text/javascript" }, body: bytes });
         const uploadToken = (await upload.text()).match(/\d+\.[0-9a-f]{32,}/)[0];
-        return post("/wasm/app/issues/1", { authenticity_token: token, _method: "patch", "issue[notes]": "attached", "attachments[1][token]": uploadToken, "attachments[1][filename]": "dot.png" });
+        return post(`${app}/issues/1`, { authenticity_token: token, _method: "patch", "issue[notes]": "attached", "attachments[1][token]": uploadToken, "attachments[1][filename]": "dot.png" });
       },
       PNG,
     ),
@@ -92,11 +95,11 @@ try {
     inRedmine(
       page,
       async (w, tokenOf, post, png) => {
-        const html = await (await w.fetch("/wasm/app/issues/1")).text();
+        const html = await (await w.fetch(`${app}/issues/1`)).text();
         const doc = new DOMParser().parseFromString(html, "text/html");
         const description = doc.querySelector(".description .wiki")?.innerHTML.trim();
         const signedIn = !!doc.querySelector("#loggedas, a.my-account");
-        const download = await w.fetch("/wasm/app/attachments/download/1/dot.png");
+        const download = await w.fetch(`${app}/attachments/download/1/dot.png`);
         const bytes = new Uint8Array(await download.arrayBuffer());
         const expected = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
         const identical = bytes.length === expected.length && bytes.every((b, i) => b === expected[i]);
