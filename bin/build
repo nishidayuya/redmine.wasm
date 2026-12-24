@@ -27,7 +27,7 @@ EXCLUDED_PATTERNS = <<~PATTERNS
   /wasm/node_modules
   /wasm/Gemfile.lock
   /public/wasm/*
-  !/public/wasm/redmine.html
+  !/public/wasm/index.html
 PATTERNS
 
 # Only for precompiling the assets and loading the Gemfile on the host.
@@ -48,14 +48,6 @@ RUBY_WASM_SOURCES_SCRIPT = <<~RUBY
   end
   print JSON.generate(sources.to_h)
 RUBY
-
-INDEX_HTML = <<~HTML
-  <!DOCTYPE html>
-  <meta charset="utf-8">
-  <meta http-equiv="refresh" content="0; url=redmine.html">
-  <title>Redmine on WebAssembly</title>
-  <a href="redmine.html">Redmine on WebAssembly</a>
-HTML
 
 def run(*command, chdir: ROOT_PATH, env: {})
   puts "+ #{command.join(" ")}"
@@ -102,7 +94,6 @@ end
 def write_dist(redmine_path, versions)
   FileUtils.rm_rf(DIST_PATH)
   FileUtils.cp_r(redmine_path / "public/wasm", DIST_PATH)
-  (DIST_PATH / "index.html").write(INDEX_HTML)
   (DIST_PATH / "versions.json").write("#{JSON.pretty_generate(versions)}\n")
 end
 

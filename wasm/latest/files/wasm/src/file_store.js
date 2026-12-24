@@ -1,6 +1,6 @@
 // Keeps the files of Redmine (attachments, under /files in WASI) in the Origin
 // Private File System (OPFS) of the browser, so that they survive reloading
-// redmine.html.
+// the page.
 //
 // Ruby sees /files as an in-memory directory of @bjorn3/browser_wasi_shim.
 // loadFiles fills it from OPFS on boot, and syncFiles writes the changes back

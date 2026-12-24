@@ -1,4 +1,4 @@
-// Script of public/wasm/redmine.html: starts the Web Worker that runs Redmine,
+// Script of public/wasm/index.html: starts the Web Worker that runs Redmine,
 // registers the service worker, and shows Redmine in an iframe.
 //
 // It also keeps the cookies of Redmine: browsers ignore Set-Cookie in the
@@ -139,7 +139,7 @@ const registerServiceWorker = async () => {
 };
 
 // Keep the path of the page shown in the iframe in the hash of the address,
-// so that reloading redmine.html shows the same page.
+// so that reloading the page shows the same page of Redmine.
 
 const pathFromHash = () => decodeURIComponent(location.hash.slice(1)).replace(/^\/+/, "");
 

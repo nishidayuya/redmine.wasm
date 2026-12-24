@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Environment for running Redmine on ruby.wasm in a web browser, built by
-# "rake redmine:wasm:build" and served by public/wasm/redmine.html. See
+# "rake redmine:wasm:build" and served by public/wasm/index.html. See
 # wasm/README.md.
 
 require_relative 'production'

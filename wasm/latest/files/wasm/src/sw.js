@@ -1,5 +1,6 @@
-// Service worker that turns the requests under ./app/ into messages to
-// redmine.html, which passes them to Redmine running in its Web Worker.
+// Service worker that turns the requests under ./app/ into messages to the page
+// (index.html, beside this script), which passes them to Redmine running in its
+// Web Worker.
 //
 // Redmine runs in the page rather than here, because browsers stop an idle
 // service worker after a short while, and booting Redmine again takes long.
@@ -12,17 +13,19 @@ const appURL = new URL("app/", scopeURL);
 const appAssetsURL = new URL("assets/", appURL);
 const assetsURL = new URL("assets/", scopeURL);
 // The precompiled stylesheets refer to other assets, such as fonts, at /assets/
-// of the host, since the path where redmine.html is served is not known when
+// of the host, since the path where the page is served is not known when
 // they are compiled.
 const rootAssetsURL = new URL("/assets/", scopeURL);
-const shellURL = new URL("redmine.html", scopeURL);
+// The page that runs Redmine in its Web Worker, which is opened at ./ or
+// ./index.html.
+const shellPaths = [scopeURL.pathname, new URL("index.html", scopeURL).pathname];
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
 const findShell = async () => {
   const windows = await self.clients.matchAll({ type: "window" });
-  return windows.find((c) => new URL(c.url).pathname === shellURL.pathname);
+  return windows.find((c) => shellPaths.includes(new URL(c.url).pathname));
 };
 
 const serializeRequest = async (request) => {
@@ -67,9 +70,9 @@ const handle = async (event) => {
   if (!shell) {
     if (request.mode === "navigate") {
       const path = request.url.slice(appURL.href.length);
-      return Response.redirect(`${shellURL.href}#${path}`, 302);
+      return Response.redirect(`${scopeURL.href}#${path}`, 302);
     }
-    return new Response("Open redmine.html to start Redmine.", { status: 503 });
+    return new Response(`Open ${scopeURL.href} to start Redmine.`, { status: 503 });
   }
   const response = await forward(shell, await serializeRequest(request));
   return toResponse(response, request);
