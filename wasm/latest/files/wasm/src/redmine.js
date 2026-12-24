@@ -5,9 +5,11 @@
 // responses that a service worker makes up, so the cookies are kept here, in
 // localStorage, and added to each request.
 
+import { storageName } from "./storage.js";
+
 const baseURL = new URL("./", location.href);
 const appURL = new URL("app/", baseURL);
-const COOKIE_KEY = "redmine-wasm-cookies";
+const COOKIE_KEY = storageName("redmine-wasm-cookies", baseURL);
 
 const statusElement = document.getElementById("status");
 const outputElement = document.getElementById("output");

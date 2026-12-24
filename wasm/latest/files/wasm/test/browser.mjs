@@ -9,12 +9,15 @@
 // BROWSER_PATH to the executable of an installed one, such as /usr/bin/chromium.
 
 import { chromium, firefox, webkit } from "playwright";
+import { storageName } from "../src/storage.js";
 
 const browserTypes = { chromium, firefox, webkit };
 const browserName = process.argv[2] ?? "chromium";
 const url = process.argv[3] ?? "http://127.0.0.1:8000/wasm/redmine.html";
 // Redmine runs under app/ beside redmine.html, wherever that is served.
 const appPath = new URL("app", url).pathname;
+// The directory of OPFS where the page keeps the attachments.
+const opfsDirectoryName = storageName("redmine-files", new URL("./", url));
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==";
 
 const step = async (label, f) => {
@@ -34,7 +37,7 @@ const waitForRedmine = (page) =>
 // Runs requests from inside the iframe, as Redmine's own pages would.
 const inRedmine = (page, f, arg) =>
   page.evaluate(
-    async ([source, arg, app]) => {
+    async ([source, arg, app, opfs]) => {
       const w = document.getElementById("redmine").contentWindow;
       const tokenOf = async (path) => (await (await w.fetch(path)).text()).match(/name="csrf-token" content="([^"]+)"/)[1];
       const post = async (path, params) => {
@@ -42,10 +45,11 @@ const inRedmine = (page, f, arg) =>
         if (!response.ok) throw new Error(`POST ${path}: ${response.status}`);
         return new URL(response.url).pathname;
       };
-      // The functions see app, the path of Redmine, as a variable of this one.
-      return new Function("w", "tokenOf", "post", "arg", "app", `return (${source})(w, tokenOf, post, arg)`)(w, tokenOf, post, arg, app);
+      // The functions see app, the path of Redmine, and opfs, the directory of
+      // OPFS of the attachments, as variables of this one.
+      return new Function("w", "tokenOf", "post", "arg", "app", "opfs", `return (${source})(w, tokenOf, post, arg)`)(w, tokenOf, post, arg, app, opfs);
     },
-    [f.toString(), arg, appPath],
+    [f.toString(), arg, appPath, opfsDirectoryName],
   );
 
 const browser = await browserTypes[browserName].launch({ executablePath: process.env.BROWSER_PATH });
@@ -122,7 +126,7 @@ try {
         // memory only (see src/file_store.js).
         const files = await navigator.storage
           .getDirectory()
-          .then((root) => root.getDirectoryHandle("redmine-files", { create: true }))
+          .then((root) => root.getDirectoryHandle(opfs, { create: true }))
           .then((handle) => list(handle), () => null);
         return JSON.stringify({ signedIn, description, download: download.status, identical, files });
       },

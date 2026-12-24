@@ -7,8 +7,10 @@
 // after each request.
 
 import { Directory, File } from "@bjorn3/browser_wasi_shim";
+import { storageName } from "./storage.js";
 
-const OPFS_DIRECTORY_NAME = "redmine-files";
+// Runs in the Web Worker, whose script is beside the page.
+const OPFS_DIRECTORY_NAME = storageName("redmine-files", new URL("./", self.location.href));
 
 // The contents of each file as last written to OPFS. Redmine writes each
 // attachment once, under a new name, and the shim replaces the data array of a

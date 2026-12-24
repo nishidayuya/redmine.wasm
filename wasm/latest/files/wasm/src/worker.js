@@ -10,9 +10,10 @@ import { PGlite } from "@electric-sql/pglite";
 import { initRedmineVM, registerPGlite, requestHandler } from "./vm.js";
 import { loadFiles, syncFiles } from "./file_store.js";
 import { XzReadableStream } from "xz-decompress";
+import { storageName } from "./storage.js";
 
-const DATABASE_NAME = "redmine";
 const baseURL = new URL("./", self.location.href);
+const DATABASE_NAME = storageName("redmine", baseURL);
 // Redmine runs under app/ (see sw.js).
 const relativeURLRoot = new URL("app", baseURL).pathname;
 
