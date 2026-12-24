@@ -1,9 +1,9 @@
 // Checks Redmine on WebAssembly in a browser with Playwright: boots
-// public/wasm/redmine.html with a fresh profile, signs in, creates a project
+// public/wasm/index.html with a fresh profile, signs in, creates a project
 // and an issue with an attachment, reloads the page, and downloads the
 // attachment again.
 //
-// Usage: npm run test:browser -- <chromium|firefox|webkit> [URL of redmine.html]
+// Usage: npm run test:browser -- <chromium|firefox|webkit> [URL of the directory of index.html]
 //
 // Install the browsers first with "npx playwright install", or set
 // BROWSER_PATH to the executable of an installed one, such as /usr/bin/chromium.
@@ -13,8 +13,8 @@ import { storageName } from "../src/storage.js";
 
 const browserTypes = { chromium, firefox, webkit };
 const browserName = process.argv[2] ?? "chromium";
-const url = process.argv[3] ?? "http://127.0.0.1:8000/wasm/redmine.html";
-// Redmine runs under app/ beside redmine.html, wherever that is served.
+const url = process.argv[3] ?? "http://127.0.0.1:8000/wasm/";
+// Redmine runs under app/ beside index.html, wherever that is served.
 const appPath = new URL("app", url).pathname;
 // The directory of OPFS where the page keeps the attachments.
 const opfsDirectoryName = storageName("redmine-files", new URL("./", url));
