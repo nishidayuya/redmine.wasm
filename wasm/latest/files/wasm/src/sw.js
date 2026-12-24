@@ -11,6 +11,10 @@ const appURL = new URL("app/", scopeURL);
 // The precompiled assets, copied from public/assets by wasm/build.rb.
 const appAssetsURL = new URL("assets/", appURL);
 const assetsURL = new URL("assets/", scopeURL);
+// The precompiled stylesheets refer to other assets, such as fonts, at /assets/
+// of the host, since the path where redmine.html is served is not known when
+// they are compiled.
+const rootAssetsURL = new URL("/assets/", scopeURL);
 const shellURL = new URL("redmine.html", scopeURL);
 
 self.addEventListener("install", () => self.skipWaiting());
@@ -75,6 +79,10 @@ self.addEventListener("fetch", (event) => {
   const url = event.request.url;
   if (url.startsWith(appAssetsURL.href)) {
     event.respondWith(fetch(new URL(url.slice(appAssetsURL.href.length), assetsURL)));
+    return;
+  }
+  if (url.startsWith(rootAssetsURL.href) && rootAssetsURL.href !== assetsURL.href) {
+    event.respondWith(fetch(new URL(url.slice(rootAssetsURL.href.length), assetsURL)));
     return;
   }
   if (!url.startsWith(appURL.href)) return;
