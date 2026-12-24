@@ -56,6 +56,14 @@ const logError = (message) => {
 };
 page.on("console", logError);
 page.on("worker", (worker) => worker.on("console", logError));
+// Requests that fail, such as assets that the pages refer to at a wrong path.
+// Browsers ask for /favicon.ico by themselves.
+const failedResponses = [];
+page.on("response", (response) => {
+  if (response.status() >= 400 && new URL(response.url()).pathname !== "/favicon.ico") {
+    failedResponses.push(`${response.status()} ${response.url()}`);
+  }
+});
 let failed = false;
 try {
   await step("boot (first start)", async () => {
@@ -125,7 +133,8 @@ try {
   // The default text formatting is Markdown, rendered by commonmarker.
   const rendered = ["<strong>bold</strong>", "<del>del</del>", "<td>1</td>", "&lt;script&gt;"].every((html) => description?.includes(html));
   if (files === null) console.log(`[${browserName}] OPFS is not available: the attachment is not expected to survive the reload`);
-  failed = !(signedIn && rendered && (files === null || (download === 200 && identical)));
+  for (const line of failedResponses) console.log(`[${browserName}] failed request: ${line}`);
+  failed = !(signedIn && rendered && (files === null || (download === 200 && identical)) && failedResponses.length === 0);
   if (failed) {
     console.log(await page.evaluate(() => document.getElementById("output").textContent.split("\n").slice(-40).join("\n")));
   }
