@@ -133,8 +133,10 @@ try {
   // The default text formatting is Markdown, rendered by commonmarker.
   const rendered = ["<strong>bold</strong>", "<del>del</del>", "<td>1</td>", "&lt;script&gt;"].every((html) => description?.includes(html));
   if (files === null) console.log(`[${browserName}] OPFS is not available: the attachment is not expected to survive the reload`);
-  for (const line of failedResponses) console.log(`[${browserName}] failed request: ${line}`);
-  failed = !(signedIn && rendered && (files === null || (download === 200 && identical)) && failedResponses.length === 0);
+  // Without OPFS, the attachment is gone after the reload, as expected.
+  const unexpectedFailures = failedResponses.filter((line) => files !== null || !line.includes("/attachments/download/"));
+  for (const line of unexpectedFailures) console.log(`[${browserName}] failed request: ${line}`);
+  failed = !(signedIn && rendered && (files === null || (download === 200 && identical)) && unexpectedFailures.length === 0);
   if (failed) {
     console.log(await page.evaluate(() => document.getElementById("output").textContent.split("\n").slice(-40).join("\n")));
   }
