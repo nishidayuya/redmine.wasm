@@ -49,6 +49,28 @@ RUBY_WASM_SOURCES_SCRIPT = <<~RUBY
   print JSON.generate(sources.to_h)
 RUBY
 
+# Pages at the top of dist/ that redirect to the directory of the build,
+# keeping the fragment, which tells the page of Redmine to show. redmine.html is
+# where Redmine started before it moved into the directory.
+REDIRECT_PAGE_NAMES = %w[index.html redmine.html].freeze
+
+def redirect_html(directory_name)
+  <<~HTML
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+      <meta charset="utf-8">
+      <title>Redmine on WebAssembly</title>
+      <script>location.replace("#{directory_name}/" + location.hash);</script>
+      <noscript><meta http-equiv="refresh" content="0; url=#{directory_name}/"></noscript>
+    </head>
+    <body>
+      <a href="#{directory_name}/">Redmine #{directory_name} on WebAssembly</a>
+    </body>
+    </html>
+  HTML
+end
+
 def run(*command, chdir: ROOT_PATH, env: {})
   puts "+ #{command.join(" ")}"
   system(env, *command, chdir: chdir.to_s, exception: true)
@@ -91,10 +113,12 @@ def link_cache(redmine_path, cache_path)
   end
 end
 
-def write_dist(redmine_path, versions)
+def write_dist(redmine_path, directory_name, versions)
   FileUtils.rm_rf(DIST_PATH)
-  FileUtils.cp_r(redmine_path / "public/wasm", DIST_PATH)
-  (DIST_PATH / "versions.json").write("#{JSON.pretty_generate(versions)}\n")
+  DIST_PATH.mkpath
+  FileUtils.cp_r(redmine_path / "public/wasm", DIST_PATH / directory_name)
+  (DIST_PATH / directory_name / "versions.json").write("#{JSON.pretty_generate(versions)}\n")
+  REDIRECT_PAGE_NAMES.each { |name| (DIST_PATH / name).write(redirect_html(directory_name)) }
 end
 
 options = {keep: false}
@@ -113,6 +137,7 @@ end.parse!
 
 run("mise install")
 redmine_version = options[:redmine_version] || latest_redmine_version
+dist_directory_name = RedmineWasm::Versions.dist_directory_name(redmine_version)
 wasm_directory_path = RedmineWasm::Versions.wasm_directory_path(redmine_version, WASM_PATH.children.select(&:directory?))
 puts "Redmine #{redmine_version} with #{wasm_directory_path.relative_path_from(ROOT_PATH)}"
 
@@ -142,13 +167,14 @@ begin
   run("ruby wasm/build.rb", chdir: redmine_path, env: {"BUNDLE_WITHOUT" => "development:test"})
   write_dist(
     redmine_path,
+    dist_directory_name,
     redmine: redmine_version,
     ruby_wasm_ruby: ruby_version,
     host_ruby: RUBY_VERSION,
     wasm_directory: wasm_directory_path.relative_path_from(ROOT_PATH).to_s,
     commit: capture("git rev-parse HEAD").chomp,
   )
-  puts "Built Redmine #{redmine_version} into #{DIST_PATH}"
+  puts "Built Redmine #{redmine_version} into #{DIST_PATH / dist_directory_name}"
 ensure
   if options[:keep]
     puts "Kept #{work_path}"

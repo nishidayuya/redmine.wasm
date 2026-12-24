@@ -39,6 +39,14 @@ module RedmineWasm
         latest_path
       end
 
+      # Returns the name of the directory of dist/ to build Redmine of
+      # redmine_version into: its major and minor versions, such as "7.0".
+      def dist_directory_name(redmine_version)
+        raise Error, "not a release of Redmine: #{redmine_version}" unless redmine_version.match?(RELEASE_TAG_PATTERN)
+
+        redmine_version.split(".").first(2).join(".")
+      end
+
       # Returns the requirement of Ruby that a Gemfile declares with "ruby".
       def ruby_requirement(gemfile)
         line = gemfile.each_line.find { |line| line.match?(/\Aruby\s/) }

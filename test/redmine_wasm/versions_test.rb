@@ -45,6 +45,19 @@ class RedmineWasmVersionsTest < Test::Unit::TestCase
     end
   end
 
+  sub_test_case(".dist_directory_name") do
+    test("returns the major and minor versions") do
+      assert_equal("7.0", RedmineWasm::Versions.dist_directory_name("7.0.4"))
+      assert_equal("10.12", RedmineWasm::Versions.dist_directory_name("10.12.3"))
+    end
+
+    test("raises an error for a version that is not a release") do
+      assert_raise(RedmineWasm::Versions::Error) do
+        RedmineWasm::Versions.dist_directory_name("../7.0")
+      end
+    end
+  end
+
   sub_test_case(".ruby_requirement") do
     test("returns the requirement declared with ruby") do
       gemfile = <<~GEMFILE
