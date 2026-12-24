@@ -10,6 +10,7 @@ require "json"
 require "open3"
 require "optparse"
 require "pathname"
+require "shellwords"
 require "tmpdir"
 require_relative "../lib/redmine_wasm/versions"
 
@@ -72,13 +73,13 @@ def redirect_html(directory_name)
 end
 
 def run(*command, chdir: ROOT_PATH, env: {})
-  puts "+ #{command.join(" ")}"
+  puts "+ #{Shellwords.join(command)}"
   system(env, *command, chdir: chdir.to_s, exception: true)
 end
 
 def capture(*command, chdir: ROOT_PATH, env: {})
   stdout, status = Open3.capture2(env, *command, chdir: chdir.to_s)
-  raise "#{command.join(" ")} failed" unless status.success?
+  raise "#{Shellwords.join(command)} failed" unless status.success?
 
   stdout
 end
@@ -90,7 +91,7 @@ end
 
 def place_files(redmine_path, wasm_directory_path)
   FileUtils.cp_r("#{wasm_directory_path / "files"}/.", redmine_path)
-  (wasm_directory_path / "patches").glob("*.patch").sort.each do |patch_path|
+  (wasm_directory_path / "patches").glob("*.patch") do |patch_path|
     run(*%W[git apply #{patch_path}], chdir: redmine_path)
   end
   (redmine_path / ".git/info/exclude").open("a") { |file| file.write(EXCLUDED_PATTERNS) }
