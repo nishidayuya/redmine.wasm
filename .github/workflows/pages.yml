@@ -1,18 +1,27 @@
 # Builds Redmine on WebAssembly with bin/build and publishes it on GitHub Pages,
 # when a tag starting with "v" is pushed. It builds the latest release of
-# Redmine at that time; dist/versions.json tells the versions built.
+# Redmine at that time; dist/{major.minor}/versions.json tells the versions
+# built.
+#
+# On main, pushed to and every week, it only builds, to keep the cache of the
+# build there: GitHub Actions restores caches only from the same ref or the
+# default branch, so that a new tag finds the cache of main.
 name: Pages
 
 on:
   push:
+    branches:
+      - main
     tags:
       - "v*"
+  schedule:
+    - cron: "0 0 * * 1"
 
 permissions:
   contents: read
 
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -57,12 +66,18 @@ jobs:
       - name: Build
         run: bin/build --redmine-version=${{ steps.redmine.outputs.version }}
 
-      - uses: actions/upload-pages-artifact@v5
+      - if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-pages-artifact@v5
         with:
           path: dist
 
   deploy:
+    if: startsWith(github.ref, 'refs/tags/v')
     needs: build
+    # One deployment at a time, whatever the tag.
+    concurrency:
+      group: pages-deploy
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     permissions:
       pages: write
