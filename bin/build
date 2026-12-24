@@ -1,0 +1,184 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Builds Redmine on WebAssembly into dist/. See README.md.
+#
+# Usage: mise exec -- bin/build [--redmine-version=X.Y.Z] [--ruby-version=X.Y] [--keep]
+
+require "fileutils"
+require "json"
+require "open3"
+require "optparse"
+require "pathname"
+require "tmpdir"
+require_relative "../lib/redmine_wasm/versions"
+
+ROOT_PATH = Pathname(__dir__).parent.expand_path
+WASM_PATH = ROOT_PATH / "wasm"
+CACHE_PATH = ROOT_PATH / "tmp/cache"
+DIST_PATH = ROOT_PATH / "dist"
+REDMINE_REPOSITORY_URL = "https://github.com/redmine/redmine.git"
+
+# Outputs of the build in the clone of Redmine, which wasm/build.rb would pack
+# into redmine.wasm unless git ignores them.
+EXCLUDED_PATTERNS = <<~PATTERNS
+  /wasm/build
+  /wasm/rubies
+  /wasm/node_modules
+  /wasm/Gemfile.lock
+  /public/wasm/*
+  !/public/wasm/index.html
+PATTERNS
+
+# Only for precompiling the assets and loading the Gemfile on the host.
+HOST_DATABASE_YML = <<~YAML
+  production:
+    adapter: sqlite3
+    database: db/production.sqlite3
+YAML
+
+# Prints the versions of Ruby that ruby.wasm builds, with the changes of
+# wasmify-rails, as JSON: {"4.0": "4.0.2", ...}.
+RUBY_WASM_SOURCES_SCRIPT = <<~RUBY
+  require "json"
+  require "wasmify/rails/builder"
+  sources = RubyWasm::CLI.build_config_aliases(Dir.pwd).filter_map do |name, config|
+    version = config.dig(:src, :url).to_s[/ruby-(\\d+\\.\\d+\\.\\d+)\\.tar/, 1]
+    [name, version] if version
+  end
+  print JSON.generate(sources.to_h)
+RUBY
+
+# Pages at the top of dist/ that redirect to the directory of the build,
+# keeping the fragment, which tells the page of Redmine to show. redmine.html is
+# where Redmine started before it moved into the directory.
+REDIRECT_PAGE_NAMES = %w[index.html redmine.html].freeze
+
+def redirect_html(directory_name)
+  <<~HTML
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+      <meta charset="utf-8">
+      <title>Redmine on WebAssembly</title>
+      <script>location.replace("#{directory_name}/" + location.hash);</script>
+      <noscript><meta http-equiv="refresh" content="0; url=#{directory_name}/"></noscript>
+    </head>
+    <body>
+      <a href="#{directory_name}/">Redmine #{directory_name} on WebAssembly</a>
+    </body>
+    </html>
+  HTML
+end
+
+def run(*command, chdir: ROOT_PATH, env: {})
+  puts "+ #{command.join(" ")}"
+  system(env, *command, chdir: chdir.to_s, exception: true)
+end
+
+def capture(*command, chdir: ROOT_PATH, env: {})
+  stdout, status = Open3.capture2(env, *command, chdir: chdir.to_s)
+  raise "#{command.join(" ")} failed" unless status.success?
+
+  stdout
+end
+
+def latest_redmine_version
+  stdout = capture(*%W[git ls-remote --tags --refs #{REDMINE_REPOSITORY_URL}])
+  RedmineWasm::Versions.latest_redmine_version(stdout.lines.map { |line| line.split.last.delete_prefix("refs/tags/") })
+end
+
+def place_files(redmine_path, wasm_directory_path)
+  FileUtils.cp_r("#{wasm_directory_path / "files"}/.", redmine_path)
+  (wasm_directory_path / "patches").glob("*.patch").sort.each do |patch_path|
+    run(*%W[git apply #{patch_path}], chdir: redmine_path)
+  end
+  (redmine_path / ".git/info/exclude").open("a") { |file| file.write(EXCLUDED_PATTERNS) }
+  (redmine_path / "config/database.yml").write(HOST_DATABASE_YML)
+end
+
+def ruby_wasm_version(redmine_path, wasm_bundle_env, requested_version)
+  stdout = capture(*%W[bundle exec ruby -e #{RUBY_WASM_SOURCES_SCRIPT}], chdir: redmine_path / "wasm", env: wasm_bundle_env)
+  RedmineWasm::Versions.ruby_wasm_version(
+    RedmineWasm::Versions.ruby_requirement((redmine_path / "Gemfile").read),
+    JSON.parse(stdout),
+    requested_version: requested_version,
+  )
+end
+
+def link_cache(redmine_path, cache_path)
+  %w[build rubies].each do |name|
+    (cache_path / name).mkpath
+    (redmine_path / "wasm" / name).make_symlink(cache_path / name)
+  end
+end
+
+def write_dist(redmine_path, directory_name, versions)
+  FileUtils.rm_rf(DIST_PATH)
+  DIST_PATH.mkpath
+  FileUtils.cp_r(redmine_path / "public/wasm", DIST_PATH / directory_name)
+  (DIST_PATH / directory_name / "versions.json").write("#{JSON.pretty_generate(versions)}\n")
+  REDIRECT_PAGE_NAMES.each { |name| (DIST_PATH / name).write(redirect_html(directory_name)) }
+end
+
+options = {keep: false}
+OptionParser.new do |parser|
+  parser.banner = "Usage: mise exec -- bin/build [options]"
+  parser.on("--redmine-version=VERSION", "Version of Redmine to build, such as 7.0.4 (default: the latest release)") do |s|
+    options[:redmine_version] = s
+  end
+  parser.on("--ruby-version=VERSION", "Version of Ruby in ruby.wasm, such as 4.0 (default: the newest for Redmine)") do |s|
+    options[:ruby_version] = s
+  end
+  parser.on("--keep", "Keep the clone of Redmine") do
+    options[:keep] = true
+  end
+end.parse!
+
+run("mise install")
+redmine_version = options[:redmine_version] || latest_redmine_version
+dist_directory_name = RedmineWasm::Versions.dist_directory_name(redmine_version)
+wasm_directory_path = RedmineWasm::Versions.wasm_directory_path(redmine_version, WASM_PATH.children.select(&:directory?))
+puts "Redmine #{redmine_version} with #{wasm_directory_path.relative_path_from(ROOT_PATH)}"
+
+# The clone is made again in the same temporary directory on every build: the
+# build directories of ruby.wasm, cached in tmp/cache, keep absolute paths in
+# the clone, such as those in Makefiles. The lock keeps another build from
+# using the directory meanwhile.
+work_path = Pathname(Dir.tmpdir) / "redmine-wasm"
+lock_file = (CACHE_PATH / "build.lock").tap { |path| path.parent.mkpath }.open("w")
+abort "Another bin/build is running" unless lock_file.flock(File::LOCK_EX | File::LOCK_NB)
+FileUtils.rm_rf(work_path)
+work_path.mkpath
+begin
+  redmine_path = work_path / "redmine"
+  run(*%W[git clone --depth 1 --branch #{redmine_version} #{REDMINE_REPOSITORY_URL} #{redmine_path}])
+  place_files(redmine_path, wasm_directory_path)
+
+  wasm_bundle_env = {"BUNDLE_GEMFILE" => (redmine_path / "wasm/Gemfile").to_s, "BUNDLE_WITHOUT" => "development:test"}
+  run("bundle install", chdir: redmine_path, env: {"BUNDLE_WITHOUT" => "development:test"})
+  run("bundle install", chdir: redmine_path, env: wasm_bundle_env)
+  ruby_version = ruby_wasm_version(redmine_path, wasm_bundle_env, options[:ruby_version])
+  puts "Ruby #{ruby_version} in ruby.wasm"
+  wasmify_yml_path = redmine_path / "config/wasmify.yml"
+  wasmify_yml_path.write(wasmify_yml_path.read.sub(/^ruby_version: .*$/, %(ruby_version: "#{ruby_version}")))
+  link_cache(redmine_path, CACHE_PATH / "redmine-#{redmine_version}-ruby.wasm-#{ruby_version}")
+
+  run("ruby wasm/build.rb", chdir: redmine_path, env: {"BUNDLE_WITHOUT" => "development:test"})
+  write_dist(
+    redmine_path,
+    dist_directory_name,
+    redmine: redmine_version,
+    ruby_wasm_ruby: ruby_version,
+    host_ruby: RUBY_VERSION,
+    wasm_directory: wasm_directory_path.relative_path_from(ROOT_PATH).to_s,
+    commit: capture("git rev-parse HEAD").chomp,
+  )
+  puts "Built Redmine #{redmine_version} into #{DIST_PATH / dist_directory_name}"
+ensure
+  if options[:keep]
+    puts "Kept #{work_path}"
+  else
+    FileUtils.rm_rf(work_path)
+  end
+end

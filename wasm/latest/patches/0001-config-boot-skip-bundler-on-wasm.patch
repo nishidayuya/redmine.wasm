@@ -1,0 +1,13 @@
+diff --git a/config/boot.rb b/config/boot.rb
+index e7d68c4..fa13586 100644
+--- a/config/boot.rb
++++ b/config/boot.rb
+@@ -19,4 +19,8 @@ ENV['RACK_QUERY_PARSER_PARAMS_LIMIT'] ||= '65536'
+ # Set up gems listed in the Gemfile.
+ ENV['BUNDLE_GEMFILE'] ||= File.expand_path('../../Gemfile', __FILE__)
+ 
++# On ruby.wasm (see config/wasm/boot.rb), the gems are set up when the module is
++# built.
++return if RUBY_PLATFORM.include?('wasm')
++
+ require 'bundler/setup' if File.exist?(ENV['BUNDLE_GEMFILE'])

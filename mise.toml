@@ -1,0 +1,8 @@
+# Tools to build Redmine on WebAssembly with bin/build. Ruby here runs bin/build
+# and the build of Redmine on the host; the Ruby inside the WebAssembly module
+# is chosen by bin/build (see --ruby-version).
+[tools]
+ruby = "4.0.10"
+node = "24.24.0"
+rust = { version = "1.100.1", targets = "wasm32-wasip1" }
+"github:kateinoigakukun/wasi-vfs" = "0.6.3"
