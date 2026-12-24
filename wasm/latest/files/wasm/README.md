@@ -5,7 +5,7 @@ This directory builds Redmine to run entirely in a web browser: Ruby runs on
 [PGlite](https://pglite.dev), PostgreSQL compiled to WebAssembly. There is no
 server-side process; any static file server can serve it.
 
-Open `public/wasm/redmine.html` through a web server after building, for
+Open `public/wasm/` through a web server after building, for
 example with WEBrick, run in the root directory of Redmine:
 
 ```sh
@@ -13,7 +13,7 @@ gem install webrick
 ruby -run -e httpd public -b 127.0.0.1 -p 8000
 ```
 
-and open http://localhost:8000/wasm/redmine.html. Service workers do not work
+and open http://localhost:8000/wasm/. Service workers do not work
 on `file://` URLs, nor over plain HTTP on hosts other than `localhost`. Only
 `public/wasm` needs to be served, from any path.
 
@@ -24,14 +24,14 @@ database).
 
 ## How it works
 
-- `public/wasm/redmine.html` starts a Web Worker (`src/worker.js`). The worker
+- `public/wasm/index.html` starts a Web Worker (`src/worker.js`). The worker
   opens the PGlite database kept in IndexedDB, loads `redmine.wasm.xz`
   (ruby.wasm with the gems and the application packed in, compressed with xz
   and decompressed with xz-decompress), and boots Redmine with
   `config/wasm/boot.rb`, in the `wasm` Rails environment
   (`config/environments/wasm.rb`).
 - A service worker (`src/sw.js`) receives the requests for
-  `public/wasm/app/...` and passes them through `redmine.html` to the worker,
+  `public/wasm/app/...` and passes them through `index.html` to the worker,
   which calls the Rails application (`config/wasm/handler.rb`). Redmine runs
   with `SCRIPT_NAME` and `RAILS_RELATIVE_URL_ROOT` set to the `app` directory,
   and the page shows it in an iframe. The service worker serves the assets
@@ -40,7 +40,7 @@ database).
     browsers stop idle service workers after about 30 seconds, and booting
     Redmine again takes long.
   - Browsers ignore `Set-Cookie` in responses made by a service worker, so
-    `redmine.html` keeps the cookies in `localStorage`.
+    `index.html` keeps the cookies in `localStorage`.
 - Active Record talks to PGlite through the `pglite` adapter of
   [wasmify-rails](https://github.com/palkan/wasmify-rails), with the changes in
   `config/wasm/pglite.rb`.
@@ -49,6 +49,10 @@ database).
   directory of WASI, which the worker fills from OPFS on boot and writes back
   to OPFS after each request. Where OPFS is not available, as in private
   browsing of Safari, they are kept in memory only, until the page is reloaded.
+- IndexedDB, OPFS and `localStorage` are shared by the whole origin, so the
+  database, the attachments and the cookies are named after the directory
+  where Redmine is served (`src/storage.js`). Redmine served in other
+  directories of the same host, such as of other versions, keeps its own data.
 - On the first start, the database is loaded from `redmine-db.tar.gz`: a
   PGlite database migrated and with the default data loaded, which
   `prepare-db.mjs` makes by running the same `redmine.wasm` on Node.js.
@@ -99,7 +103,7 @@ BROWSER_PATH=/usr/bin/chromium npm run test:browser -- chromium
 ```
 
 `test/browser.mjs` serves nothing itself: serve `public` as above first. It
-boots `redmine.html` with a fresh profile, signs in, creates a project and an
+boots `index.html` with a fresh profile, signs in, creates a project and an
 issue with an attachment, reloads, and checks them. Chromium, Firefox and
 WebKit pass; WebKit of Playwright has no OPFS, so the attachment does not
 survive the reload there.

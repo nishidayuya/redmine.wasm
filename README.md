@@ -5,7 +5,9 @@ Ruby runs on [ruby.wasm](https://github.com/ruby/ruby.wasm), and the database is
 [PGlite](https://pglite.dev), PostgreSQL compiled to WebAssembly. There is no
 server-side process; any static file server can serve it.
 
-Try it on GitHub Pages: https://nishidayuya.github.io/redmine.wasm/
+Try it on GitHub Pages: https://nishidayuya.github.io/redmine.wasm/, which
+redirects to the directory of the latest release of Redmine, such as
+https://nishidayuya.github.io/redmine.wasm/7.0/.
 
 Sign in as `admin` with the password `admin`; Redmine then asks to change it.
 Each browser keeps its own Redmine, with its own data, in IndexedDB and the
@@ -16,7 +18,12 @@ The first start downloads about 60 MB.
 ## Building
 
 `bin/build` clones Redmine into a temporary directory, places the files for
-WebAssembly into it, builds it, and writes the result into `dist/`.
+WebAssembly into it, builds it, and writes the result into `dist/`:
+
+- `dist/{major.minor}/`, such as `dist/7.0/` for Redmine 7.0.4, where Redmine
+  starts.
+- `dist/index.html`, which redirects to it, and `dist/redmine.html`, which
+  does too for the links to where Redmine started before v0.2.0.
 
 Requirements:
 
@@ -46,7 +53,7 @@ Redmine and of Ruby in ruby.wasm. Since the cache keeps absolute paths of the
 clone, the clone is always made in `redmine-wasm/redmine` of the temporary
 directory (`/tmp` or `$TMPDIR`), and only one `bin/build` runs at a time.
 
-`dist/versions.json` tells what was built: the versions of Redmine, of Ruby in
+`dist/{major.minor}/versions.json` tells what was built: the versions of Redmine, of Ruby in
 ruby.wasm and on the host, the directory of `wasm/` used, and the commit of this
 repository.
 
@@ -57,7 +64,7 @@ gem install webrick
 ruby -run -e httpd dist -b 127.0.0.1 -p 8000
 ```
 
-and open http://localhost:8000/. Service workers do not work on `file://` URLs,
+and open http://localhost:8000/, which redirects to Redmine. Service workers do not work on `file://` URLs,
 nor over plain HTTP on hosts other than `localhost`.
 
 ### Versions
@@ -95,7 +102,7 @@ To check the build in a browser with Playwright, build with `--keep`, serve
 
 ```sh
 mise exec -- bin/build --keep
-BROWSER_PATH=/usr/bin/chromium mise exec -- node /tmp/redmine-wasm/redmine/wasm/test/browser.mjs chromium http://127.0.0.1:8000/redmine.html
+BROWSER_PATH=/usr/bin/chromium mise exec -- node /tmp/redmine-wasm/redmine/wasm/test/browser.mjs chromium http://127.0.0.1:8000/7.0/
 ```
 
 It signs in, creates a project and an issue with an attachment, reloads, and
@@ -105,7 +112,8 @@ checks them.
 
 Pushing a tag starting with `v` runs `.github/workflows/pages.yml`, which builds
 the latest release of Redmine with `bin/build` and publishes `dist/` on GitHub
-Pages.
+Pages. Each deployment replaces the whole site, so only the directory of the
+version built is published.
 
 ## History
 
