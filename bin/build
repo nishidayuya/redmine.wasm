@@ -10,6 +10,7 @@ require "json"
 require "open3"
 require "optparse"
 require "pathname"
+require "shellwords"
 require "tmpdir"
 require_relative "../lib/redmine_wasm/versions"
 
@@ -72,13 +73,13 @@ def redirect_html(directory_name)
 end
 
 def run(*command, chdir: ROOT_PATH, env: {})
-  puts "+ #{command.join(" ")}"
+  puts "+ #{Shellwords.join(command)}"
   system(env, *command, chdir: chdir.to_s, exception: true)
 end
 
 def capture(*command, chdir: ROOT_PATH, env: {})
   stdout, status = Open3.capture2(env, *command, chdir: chdir.to_s)
-  raise "#{command.join(" ")} failed" unless status.success?
+  raise "#{Shellwords.join(command)} failed" unless status.success?
 
   stdout
 end
