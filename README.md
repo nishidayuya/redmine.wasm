@@ -115,6 +115,12 @@ the latest release of Redmine with `bin/build` and publishes `dist/` on GitHub
 Pages. Each deployment replaces the whole site, so only the directory of the
 version built is published.
 
+The workflow also builds on `main`, when it is pushed to and every Monday,
+without publishing. GitHub Actions restores caches only from the same ref or
+the default branch: this keeps the cache of the build on `main`, so that a new
+tag builds in a few minutes instead of building Ruby and the gems for
+WebAssembly again.
+
 ## History
 
 The files for WebAssembly come from
