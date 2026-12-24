@@ -174,16 +174,18 @@ module CommonmarkerExtension
     ruby_path.write("#!/bin/sh\nexec #{crossruby.baseruby_path} -I#{crossruby.build_dir} \"$@\"\n")
     ruby_path.chmod(0o755)
     sysroot_path = Pathname(@toolchain.wasi_sdk_path) / 'share/wasi-sysroot'
-    # The libclang that bindgen loads looks for its builtin headers, such as
-    # stdarg.h, beside itself, but not always finds them for the wasm32
-    # target with the sysroot of WASI. Give it those of the clang of the WASI
-    # SDK, which builds the rest for WebAssembly.
-    clang_include_path = Pathname(@toolchain.wasi_sdk_path).glob('lib/clang/*/include').first
+    # bindgen does not always find the builtin headers of clang, such as
+    # stdarg.h, for the wasm32 target with the sysroot of WASI: not without a
+    # clang command on the PATH. Use those of the clang of the WASI SDK, which
+    # builds the rest for WebAssembly, in place of its own: adding them with
+    # -isystem breaks stdint.h where bindgen finds its own too, since each
+    # copy of it is guarded by the same macro.
+    clang_resource_path = Pathname(@toolchain.wasi_sdk_path).glob('lib/clang/*').first
     env = {
       'RUBY' => ruby_path.to_s,
       'RBCONFIG_rubyhdrdir' => (Pathname(crossruby.source.src_dir) / 'include').to_s,
       'RBCONFIG_rubyarchhdrdir' => (Pathname(crossruby.build_dir) / '.ext/include/wasm32-wasi').to_s,
-      'BINDGEN_EXTRA_CLANG_ARGS' => "--sysroot=#{sysroot_path} -isystem #{clang_include_path} " \
+      'BINDGEN_EXTRA_CLANG_ARGS' => "--sysroot=#{sysroot_path} -resource-dir #{clang_resource_path} " \
                                     '-D_WASI_EMULATED_SIGNAL -D_WASI_EMULATED_MMAN ' \
                                     '-D_WASI_EMULATED_GETPID -D_WASI_EMULATED_PROCESS_CLOCKS',
       'CC_wasm32_wasip1' => @toolchain.cc,
